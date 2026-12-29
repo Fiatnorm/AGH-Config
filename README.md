@@ -50,7 +50,8 @@ AGH-Config/
 
 - **默认 DNS**：远端 DoH（`https://8.8.8.8/dns-query`、`https://1.1.1.1/dns-query`），经由 `Proxy` 出口查询。
 - **直连 DNS**：国内 DoH（`https://1.12.12.12/dns-query`、`https://223.5.5.5/dns-query`），仅用于解析**代理节点域名**与**大陆域名**。
-- **无回环解析**：所有 DoH 上游均使用纯 IP 地址，无需引导域名解析；Mihomo 同时显式标注 `#Proxy` / `#DIRECT` 并开启 `direct-nameserver-follow-policy: true`。
+- **本地/内网 DNS**：`geosite-private` 及 `lan`/`local`/`localdomain`/`localhost`/`home.arpa` 统一交由 `system`（Mihomo）或 `dns-local`（sing-box）解析，避免内网域名泄露至公共 DoH。
+- **无回环解析**：所有 DoH 上游均使用纯 IP 地址，无需引导域名解析；Mihomo 同时显式标注 `#Proxy` / `#DIRECT`、关闭 `use-hosts: false` 并开启 `direct-nameserver-follow-policy: true`（与 AGH 热补丁完全对齐）。
 - **FakeIP 与缓存**：仅启用 IPv4 FakeIP 网段 `198.18.0.0/15`，过滤局域网、系统连接检测、NTP/STUN 与大陆域名。
 - **禁用 DNS IPv6**：全局 DNS 层屏蔽 `AAAA` 查询并省略 IPv6 FakeIP 网段，规避双栈环境下的回退延迟与 DNS 泄露。
 
@@ -82,9 +83,9 @@ https://raw.githubusercontent.com/Fiatnorm/AGH-Config/main/mihomo.ini
 （若国内拉取 GitHub Raw 较慢，也可替换为 `https://testingcf.jsdelivr.net/gh/Fiatnorm/AGH-Config@main/mihomo.ini`。）
 
 **为什么推荐配合 AGH 使用？**
-- `mihomo.ini` 仅使用 `select` 与 `url-test` 策略组，在 `api.v1.mk` / `url.v1.mk` 上可同时成功转换 **`clash`** 与 **`sing-box`** 目标，不会触发策略组类型不兼容错误。
+- `mihomo.ini` 仅使用 `select` 与 `url-test` 策略组，在 `api.v1.mk` / `url.v1.mk` 上可同时成功转换 **`clash`** 与 **`sing-box`** 目标，不会触发 AGH 回退至 `ACL4SSR_Online_Mini.ini` 或策略组类型不兼容错误。
 - AGH 热补丁会自动识别主策略组 `Proxy`，为 Clash / Mihomo 订阅注入防 DNS 泄露 `dns`、`sniffer`、`tun` 与 `geox-url` 配置，并在节点含 IPv6 字面地址时自动开启顶层 `ipv6: true`；同时自动为 Sing-Box 订阅补齐 1.12+ 防泄露 DNS 与规则集。
-- `mihomo.ini` 内联了带 `,no-resolve` 的私有网段规则（排除 `198.18.0.0/15` FakeIP 网段），避免在独立 Subconverter 转换时触发不必要的本地 DNS 解析。
+- `mihomo.ini` 内联了本地域名与带 `,no-resolve` 的私有网段规则（排除 `198.18.0.0/15` FakeIP 网段，并避免 `geosite/classical/private.list` 中带逗号的 `DOMAIN-REGEX` `{0,61}` 触发 Subconverter 解析错误），去广告采用纯 `DOMAIN-SUFFIX` 格式的 `adblockloonlite.list`（避免 Shadowrocket 格式的 `adblockclashlite.list` 在 Clash 中产生非法 `REJECT-DROP` 列或在 sing-box 下报 `routing rule is missing its value.`）。
 
 ### 2. 独立使用 Subconverter（不经由 AGH）
 
@@ -188,7 +189,7 @@ proxies:
 所有远程规则集与 GeoData 默认通过 `testingcf.jsdelivr.net` 分发，兼顾国内直连可用性与自动更新：
 
 - **MetaCubeX/meta-rules-dat**：`category-anticensorship`、`google`、`private`、`cn`、`geolocation-cn`、`geoip-cn`（及 `geox-url` 中的 `.dat` / `.mmdb`）
-- **217heidai/adblockfilters**：`adblockclashlite.list`、`adblockmihomolite.mrs`、`adblocksingbox.srs`（可选 `adblocksingboxlite.srs`）
+- **217heidai/adblockfilters**：`adblockloonlite.list`、`adblockmihomolite.mrs`、`adblocksingbox.srs`（可选 `adblocksingboxlite.srs`）
 - **ACL4SSR/ACL4SSR**：`ChinaDomain.list`、`ChinaCompanyIp.list`（用于 `mihomo.ini` 轻量化转换，避免大列表导致公共后端超时）
 
 ## 问题反馈
