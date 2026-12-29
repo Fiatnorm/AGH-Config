@@ -1,0 +1,287 @@
+# =============================================================================
+# AGH-Config - Mihomo (Clash Meta / Concord) Base Template
+# Mode: Bypass China + Anti-DNS-Leak (FakeIP + IPv4-only DoH)
+# Compatible with: Mihomo v1.18+ / Clash Verge Rev / Mihomo Party / FlClash
+# =============================================================================
+
+# ---------- General ----------
+mixed-port: 7890
+allow-lan: false                  # Set true only if sharing proxy over a trusted LAN
+mode: rule
+log-level: info
+# Keep false to avoid IPv6 leaks on dual-stack clients.
+# - Server-side IPv6 outbound (AGS/AGX direct:ipv6 or warp:ipv6) works as-is.
+# - If a node's own `server` is a literal IPv6 address (e.g. IPv6 preferred IP from AGH),
+#   switch this to `true` (or set `ip-version: ipv6` on that node) while keeping `dns.ipv6: false`.
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: strict
+geodata-mode: true
+geo-auto-update: true
+geo-update-interval: 24
+geox-url:
+  geoip: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat
+  geosite: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat
+  mmdb: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb
+  asn: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb
+keep-alive-interval: 30
+external-controller: 127.0.0.1:9090
+# secret: "change-me-if-exposed"
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+# ---------- Sniffer ----------
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+  skip-domain:
+    - "Mijia Cloud"
+    - "+.push.apple.com"
+    - "dlg.io.mi.com"
+
+# ---------- TUN ----------
+tun:
+  enable: true
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: false
+  dns-hijack:
+    - "any:53"
+    - "tcp://any:53"
+  route-exclude-address:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 224.0.0.0/4
+    - 255.255.255.255/32
+    - fc00::/7
+    - fe80::/10
+    - ff00::/8
+
+# ---------- DNS (Anti-Leak Architecture) ----------
+# All DNS upstreams use pure-IP DoH to prevent bootstrap chicken-and-egg loops.
+# - Default (nameserver): Remote DoH via #Proxy (respect-rules: true)
+# - CN / LAN (nameserver-policy): Direct DoH via #DIRECT
+# - Proxy node domains (proxy-server-nameserver): Direct DoH via #DIRECT
+# - IPv6 disabled globally (no AAAA responses)
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  cache-algorithm: arc
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.0/15
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+    - "localhost"
+    - "*.lan"
+    - "*.local"
+    - "*.localdomain"
+    - "*.localhost"
+    - "*.home.arpa"
+    - "localhost.ptlogin2.qq.com"
+    - "localhost.sec.qq.com"
+    - "localhost.work.weixin.qq.com"
+    - "+.stun.*.*"
+    - "+.stun.*.*.*"
+    - "+.stun.*.*.*.*"
+    - "+.ntp.org"
+    - "time.*.com"
+    - "time.*.gov"
+    - "time.*.edu.cn"
+    - "time.*.apple.com"
+    - "ntp.*.com"
+    - "time-ios.apple.com"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+    - "captive.apple.com"
+    - "connectivitycheck.gstatic.com"
+    - "rule-set:geosite-private"
+    - "rule-set:geosite-cn"
+    - "rule-set:geosite-geolocation-cn"
+  respect-rules: true
+  # Bootstrap fallback only (not used for normal overseas queries since DoH uses pure IPs)
+  default-nameserver:
+    - 223.5.5.5
+    - 1.12.12.12
+  # Dedicated resolver for proxy server node hostnames (avoids loop with respect-rules)
+  proxy-server-nameserver:
+    - "https://1.12.12.12/dns-query#DIRECT"
+    - "https://223.5.5.5/dns-query#DIRECT"
+  # Used when re-resolving domains matched by DIRECT rules
+  direct-nameserver:
+    - "https://1.12.12.12/dns-query#DIRECT"
+    - "https://223.5.5.5/dns-query#DIRECT"
+  direct-nameserver-follow-policy: true
+  # Default remote DoH (pinned to Proxy + respect-rules)
+  nameserver:
+    - "https://8.8.8.8/dns-query#Proxy"
+    - "https://1.1.1.1/dns-query#Proxy"
+  # Domain-based DNS routing (explicit domain keys take precedence over rule-set keys)
+  nameserver-policy:
+    "+.googleapis.cn":
+      - "https://8.8.8.8/dns-query#Proxy"
+      - "https://1.1.1.1/dns-query#Proxy"
+    "+.xn--ngstr-lra8j.com":
+      - "https://8.8.8.8/dns-query#Proxy"
+      - "https://1.1.1.1/dns-query#Proxy"
+    "rule-set:geosite-category-anticensorship,geosite-google":
+      - "https://8.8.8.8/dns-query#Proxy"
+      - "https://1.1.1.1/dns-query#Proxy"
+    "rule-set:geosite-private,geosite-cn,geosite-geolocation-cn":
+      - "https://1.12.12.12/dns-query#DIRECT"
+      - "https://223.5.5.5/dns-query#DIRECT"
+
+# ---------- Proxies Placeholder ----------
+# Replace or populate with your own nodes below, OR add `proxy-providers`.
+proxies: []
+  # - name: "Node-Example"
+  #   type: ss
+  #   server: example.com
+  #   port: 443
+  #   cipher: aes-256-gcm
+  #   password: "YOUR_PASSWORD"
+  #   udp: true
+
+# Optional subscription provider example:
+# proxy-providers:
+#   AGH:
+#     type: http
+#     url: "YOUR_SUBSCRIPTION_URL"
+#     interval: 86400
+#     path: ./proxy_providers/agh.yaml
+#     health-check:
+#       enable: true
+#       url: https://www.gstatic.com/generate_204
+#       interval: 300
+
+# ---------- Proxy Groups (Minimal Single Primary Group) ----------
+proxy-groups:
+  - name: Proxy
+    type: select
+    proxies:
+      - Auto
+    include-all: true
+
+  - name: Auto
+    type: url-test
+    include-all: true
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+
+# ---------- Rule Providers (.mrs Binary Format) ----------
+rule-providers:
+  adblock:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/217heidai/adblockfilters@dist/adblockmihomolite.mrs
+    path: ./ruleset/adblock.mrs
+    interval: 86400
+
+  geosite-private:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/private.mrs
+    path: ./ruleset/geosite-private.mrs
+    interval: 86400
+
+  geoip-private:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/private.mrs
+    path: ./ruleset/geoip-private.mrs
+    interval: 86400
+
+  geosite-category-anticensorship:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-anticensorship.mrs
+    path: ./ruleset/geosite-category-anticensorship.mrs
+    interval: 86400
+
+  geosite-google:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/google.mrs
+    path: ./ruleset/geosite-google.mrs
+    interval: 86400
+
+  geosite-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs
+    path: ./ruleset/geosite-cn.mrs
+    interval: 86400
+
+  geosite-geolocation-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/geolocation-cn.mrs
+    path: ./ruleset/geosite-geolocation-cn.mrs
+    interval: 86400
+
+  geoip-cn:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/cn.mrs
+    path: ./ruleset/geoip-cn.mrs
+    interval: 86400
+
+# ---------- Routing Rules (Bypass China Priority Order) ----------
+rules:
+  # 1. Lightweight Adblock
+  - RULE-SET,adblock,REJECT
+
+  # 2. LAN & Private Addresses
+  - DOMAIN-SUFFIX,lan,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - DOMAIN-SUFFIX,localdomain,DIRECT
+  - DOMAIN-SUFFIX,localhost,DIRECT
+  - DOMAIN-SUFFIX,home.arpa,DIRECT
+  - RULE-SET,geosite-private,DIRECT
+  - RULE-SET,geoip-private,DIRECT,no-resolve
+
+  # 3. Anti-Censorship & Critical Foreign Domains
+  - DOMAIN-SUFFIX,xn--ngstr-lra8j.com,Proxy
+  - DOMAIN-SUFFIX,services.googleapis.cn,Proxy
+  - RULE-SET,geosite-category-anticensorship,Proxy
+  - RULE-SET,geosite-google,Proxy
+
+  # 4. China Common Public DNS & Mainland Traffic
+  - IP-CIDR,1.12.12.12/32,DIRECT,no-resolve
+  - IP-CIDR,223.5.5.5/32,DIRECT,no-resolve
+  - IP-CIDR,119.29.29.29/32,DIRECT,no-resolve
+  - IP-CIDR,114.114.114.114/32,DIRECT,no-resolve
+  - IP-CIDR,180.76.76.76/32,DIRECT,no-resolve
+  - RULE-SET,geosite-cn,DIRECT
+  - RULE-SET,geosite-geolocation-cn,DIRECT
+  - RULE-SET,geoip-cn,DIRECT,no-resolve
+
+  # 5. Fallback / Catch-All (Bypass China)
+  - MATCH,Proxy
