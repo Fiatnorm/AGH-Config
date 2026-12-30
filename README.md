@@ -151,7 +151,7 @@ proxies:
 
 ## 许可证
 
-项目以 [GNU General Public License v3.0](LICENSE) 发布，与 [Argo-Hub (AGH)](https://github.com/Fiatnorm/Argo-Hub) 保持一致。
+项目以 [GNU General Public License v3.0](https://github.com/Fiatnorm/AGH-Config/blob/main/LICENSE) 发布。
 
 ## 致谢
 
